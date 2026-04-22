@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GLass — draw on any HTML</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:#0a0a0a;color:#e0e0e0;
+  font-family:-apple-system,system-ui,sans-serif;
+  display:flex;align-items:center;justify-content:center;
+  height:100vh;
+}
+.wrap{display:flex;gap:40px;align-items:center}
+.zone{
+  width:320px;height:280px;
+  border:1px solid rgba(255,255,255,.06);
+  border-radius:4px;
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;
+  cursor:default;
+  transition:border-color .3s ease;
+}
+.zone.over{border-color:rgba(245,240,232,.25)}
+.zone-title{font-size:13px;letter-spacing:.12em;font-weight:300}
+.zone-sub{font-size:9px;letter-spacing:.08em;line-height:1.8;text-align:center}
+.zone-hint{font-size:8px;letter-spacing:.10em;text-transform:uppercase}
+
+.add .zone-title{color:rgba(245,240,232,.65)}
+.add .zone-sub{color:rgba(245,240,232,.25)}
+.add .zone-hint{color:rgba(245,240,232,.15)}
+
+.remove .zone-title{color:rgba(200,120,120,.65)}
+.remove .zone-sub{color:rgba(200,120,120,.25)}
+.remove .zone-hint{color:rgba(200,120,120,.15)}
+
+.zone-btn{
+  font-size:9px;letter-spacing:.10em;
+  padding:6px 16px;
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:2px;cursor:pointer;
+  transition:all .2s ease;
+}
+.add .zone-btn{color:rgba(245,240,232,.40)}
+.add .zone-btn:hover{color:rgba(245,240,232,.70);border-color:rgba(245,240,232,.25)}
+.remove .zone-btn{color:rgba(200,120,120,.40)}
+.remove .zone-btn:hover{color:rgba(200,120,120,.70);border-color:rgba(200,120,120,.25)}
+
+.divider{
+  font-size:9px;letter-spacing:.12em;
+  color:rgba(255,255,255,.12);
+}
+
+.flash{
+  position:fixed;bottom:40px;left:50%;transform:translateX(-50%);
+  font-size:10px;letter-spacing:.10em;
+  color:rgba(245,240,232,.60);
+  background:rgba(245,240,232,.06);
+  padding:10px 24px;border-radius:3px;
+  opacity:0;transition:opacity .3s ease;
+  pointer-events:none;
+}
+.flash.show{opacity:1}
+
+.credit{
+  position:fixed;bottom:16px;
+  font-size:8px;letter-spacing:.10em;
+  color:rgba(255,255,255,.10);
+}
+</style>
+</head>
+<body>
+
+<div style="display:flex;flex-direction:column;align-items:center;gap:32px">
+  <div style="text-align:center">
+    <div style="font-size:18px;letter-spacing:.14em;color:rgba(245,240,232,.55);font-weight:300">GLass <span style="font-size:11px;color:rgba(245,240,232,.20)">by GeraT</span></div>
+    <div style="font-size:9px;letter-spacing:.08em;color:rgba(245,240,232,.18);margin-top:8px;line-height:1.6">Sketch on your prototypes, demos & HTML files.<br>Just drag & drop.</div>
+  </div>
+
+  <div class="wrap">
+    <div class="zone add" id="addZone">
+      <span class="zone-title">Add GLass</span>
+      <span class="zone-sub">drop any .html<br>press G to sketch on it</span>
+      <span class="zone-btn" id="addBtn">choose file</span>
+      <span class="zone-hint">or drag & drop</span>
+      <input type="file" id="addInput" accept=".html" style="display:none">
+    </div>
+
+    <span class="divider">or</span>
+
+    <div class="zone remove" id="removeZone">
+      <span class="zone-title">GLass Remover</span>
+      <span class="zone-sub">drop a GLassed .html<br>get it clean</span>
+      <span class="zone-btn" id="removeBtn">choose file</span>
+      <span class="zone-hint">or drag & drop</span>
+      <input type="file" id="removeInput" accept=".html" style="display:none">
+    </div>
+  </div>
+</div>
+
+<div class="flash" id="flash"></div>
+<div class="credit">GLass by GeraT</div>
+
+<script>
+// ═══ GLASS SNIPPET — injected into HTML files ═══
+var GLASS_OPEN = '\n\x3C!-- GLass by Gera — press G to draw, Esc to clear, double-Esc to close --\x3E\n\x3Cscript data-glass="true"\x3E\n';
+var GLASS_CODE = [
+'(function(){',
+'  var c,x,on=false,dw=false,lx,ly,col="#f5f0e8";',
+'  function mk(){',
+'    c=document.createElement("canvas");',
+'    c.id="glass-overlay";',
+'    var d=devicePixelRatio||1;',
+'    c.width=innerWidth*d;c.height=innerHeight*d;',
+'    c.style.cssText="position:fixed;inset:0;width:100%;height:100%;z-index:2147483646;cursor:crosshair;pointer-events:auto;";',
+'    document.body.appendChild(c);',
+'    x=c.getContext("2d");x.setTransform(d,0,0,d,0,0);',
+'    x.lineCap="round";x.lineJoin="round";',
+'    c.onmousedown=function(e){dw=true;lx=e.clientX;ly=e.clientY;x.beginPath();x.moveTo(lx,ly);x.strokeStyle=col;x.lineWidth=2;x.shadowColor=col;x.shadowBlur=2;};',
+'    c.onmousemove=function(e){if(!dw)return;var px=e.clientX,py=e.clientY;x.quadraticCurveTo(lx,ly,(lx+px)/2,(ly+py)/2);x.stroke();lx=px;ly=py;};',
+'    c.onmouseup=c.onmouseleave=function(){dw=false;x.shadowBlur=0;};',
+'    addEventListener("resize",function(){var d=devicePixelRatio||1;c.width=innerWidth*d;c.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);x.lineCap="round";x.lineJoin="round";});',
+'  }',
+'  var le=0;',
+'  addEventListener("keydown",function(e){',
+'    if(e.key==="g"||e.key==="G"){',
+'      if(!on){if(!c)mk();c.style.display="block";c.style.pointerEvents="auto";on=true;}',
+'      else{on=false;c.style.display="none";c.style.pointerEvents="none";}',
+'    }',
+'    if(e.key==="Escape"&&on){var n=Date.now();if(n-le<400){on=false;c.style.display="none";c.style.pointerEvents="none";}else{x.clearRect(0,0,c.width,c.height);}le=n;}',
+'    var cs=["#f5f0e8","#ff6b6b","#4ecdc4","#ffe66d","#a8e6cf","#7c7ce0"];var n=parseInt(e.key);if(n>=1&&n<=6)col=cs[n-1];',
+'  });',
+'})();'
+].join('\n');
+var GLASS_CLOSE = '\n\x3C/script\x3E\n\x3C!-- /GLass --\x3E\n';
+
+var GLASS_FULL = GLASS_OPEN + GLASS_CODE + GLASS_CLOSE;
+
+// ═══ FLASH MESSAGE ═══
+var flashEl = document.getElementById('flash');
+var flashTimer = null;
+function flash(msg){
+  flashEl.textContent = msg;
+  flashEl.classList.add('show');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(function(){ flashEl.classList.remove('show'); }, 2500);
+}
+
+// ═══ PROCESS FILE ═══
+function addGlass(file){
+  if(!file || !file.name.endsWith('.html')) { flash('only .html files'); return; }
+  var reader = new FileReader();
+  reader.onload = function(ev){
+    var html = ev.target.result;
+    if(html.indexOf('data-glass="true"') !== -1){
+      flash('this file already has GLass');
+      return;
+    }
+    var injected;
+    if(html.indexOf('</body>') !== -1){
+      injected = html.replace('</body>', GLASS_FULL + '</body>');
+    } else {
+      injected = html + GLASS_FULL;
+    }
+    var blob = new Blob([injected], {type: 'text/html'});
+    var a = document.createElement('a');
+    a.download = file.name.replace('.html', '-glass.html');
+    a.href = URL.createObjectURL(blob);
+    a.click();
+    flash('GLass added — press G to draw, Esc to clear, double-Esc to close');
+  };
+  reader.readAsText(file);
+}
+
+function removeGlass(file){
+  if(!file || !file.name.endsWith('.html')) { flash('only .html files'); return; }
+  var reader = new FileReader();
+  reader.onload = function(ev){
+    var html = ev.target.result;
+    if(html.indexOf('data-glass="true"') === -1){
+      flash('no GLass found in this file');
+      return;
+    }
+    var cleaned = html.replace(/\n?<!-- GLass by Gera[^]*?<!-- \/GLass -->\n?/g, '');
+    var blob = new Blob([cleaned], {type: 'text/html'});
+    var a = document.createElement('a');
+    a.download = file.name.replace('-glass.html', '.html').replace('.html', '-clean.html');
+    a.href = URL.createObjectURL(blob);
+    a.click();
+    flash('GLass removed — clean html');
+  };
+  reader.readAsText(file);
+}
+
+// ═══ BUTTONS ═══
+document.getElementById('addBtn').addEventListener('click', function(){ document.getElementById('addInput').click(); });
+document.getElementById('addInput').addEventListener('change', function(){ if(this.files[0]) addGlass(this.files[0]); this.value=''; });
+document.getElementById('removeBtn').addEventListener('click', function(){ document.getElementById('removeInput').click(); });
+document.getElementById('removeInput').addEventListener('change', function(){ if(this.files[0]) removeGlass(this.files[0]); this.value=''; });
+
+// ═══ ADD GLASS — DRAG ═══
+var addZone = document.getElementById('addZone');
+addZone.addEventListener('dragover', function(e){ e.preventDefault(); this.classList.add('over'); });
+addZone.addEventListener('dragleave', function(){ this.classList.remove('over'); });
+addZone.addEventListener('drop', function(e){
+  e.preventDefault(); this.classList.remove('over');
+  addGlass(e.dataTransfer.files[0]);
+});
+
+// ═══ REMOVE GLASS — DRAG ═══
+var removeZone = document.getElementById('removeZone');
+removeZone.addEventListener('dragover', function(e){ e.preventDefault(); this.classList.add('over'); });
+removeZone.addEventListener('dragleave', function(){ this.classList.remove('over'); });
+removeZone.addEventListener('drop', function(e){
+  e.preventDefault(); this.classList.remove('over');
+  removeGlass(e.dataTransfer.files[0]);
+});
+</script>
+</body>
+</html>
