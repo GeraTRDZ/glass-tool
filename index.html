@@ -102,37 +102,103 @@ body{
 <div class="credit">GLass by GeraT</div>
 
 <script>
-// ═══ GLASS SNIPPET — injected into HTML files ═══
-var GLASS_OPEN = '\n\x3C!-- GLass by Gera — press G to draw, Esc to clear, double-Esc to close --\x3E\n\x3Cscript data-glass="true"\x3E\n';
-var GLASS_CODE = [
-'(function(){',
-'  var c,x,on=false,dw=false,lx,ly,col="#f5f0e8";',
-'  function mk(){',
-'    c=document.createElement("canvas");',
-'    c.id="glass-overlay";',
-'    var d=devicePixelRatio||1;',
-'    c.width=innerWidth*d;c.height=innerHeight*d;',
-'    c.style.cssText="position:fixed;inset:0;width:100%;height:100%;z-index:2147483646;cursor:crosshair;pointer-events:auto;";',
-'    document.body.appendChild(c);',
-'    x=c.getContext("2d");x.setTransform(d,0,0,d,0,0);',
-'    x.lineCap="round";x.lineJoin="round";',
-'    c.onmousedown=function(e){dw=true;lx=e.clientX;ly=e.clientY;x.beginPath();x.moveTo(lx,ly);x.strokeStyle=col;x.lineWidth=2;x.shadowColor=col;x.shadowBlur=2;};',
-'    c.onmousemove=function(e){if(!dw)return;var px=e.clientX,py=e.clientY;x.quadraticCurveTo(lx,ly,(lx+px)/2,(ly+py)/2);x.stroke();lx=px;ly=py;};',
-'    c.onmouseup=c.onmouseleave=function(){dw=false;x.shadowBlur=0;};',
-'    addEventListener("resize",function(){var d=devicePixelRatio||1;c.width=innerWidth*d;c.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);x.lineCap="round";x.lineJoin="round";});',
-'  }',
-'  var le=0;',
-'  addEventListener("keydown",function(e){',
-'    if(e.key==="g"||e.key==="G"){',
-'      if(!on){if(!c)mk();c.style.display="block";c.style.pointerEvents="auto";on=true;}',
-'      else{on=false;c.style.display="none";c.style.pointerEvents="none";}',
-'    }',
-'    if(e.key==="Escape"&&on){var n=Date.now();if(n-le<400){on=false;c.style.display="none";c.style.pointerEvents="none";}else{x.clearRect(0,0,c.width,c.height);}le=n;}',
-'    var cs=["#f5f0e8","#ff6b6b","#4ecdc4","#ffe66d","#a8e6cf","#7c7ce0"];var n=parseInt(e.key);if(n>=1&&n<=6)col=cs[n-1];',
-'  });',
-'})();'
-].join('\n');
+// ═══ GLASS ENGINE — full toolkit injected into HTML files ═══
+// Using hex escapes for < > so browser doesn't parse them as real tags
+var GLASS_OPEN = '\n\x3C!-- GLass by Gera \u2014 press G to toggle --\x3E\n\x3Cscript data-glass="true"\x3E\n';
 var GLASS_CLOSE = '\n\x3C/script\x3E\n\x3C!-- /GLass --\x3E\n';
+
+var GLASS_CODE = '(function(){\
+var on=false,tool="draw",col="#f5f0e8",LW=2,BG="transparent";\
+var cv,cx,bar,dw=false,sx,sy,lx,ly,snap=null,undoStack=[];\
+var typing=false,typeTxt="",typeX=0,typeY=0,typeSnap=null;\
+var FONT="14px -apple-system,system-ui,sans-serif";\
+\
+function pushUndo(){cx.save();cx.setTransform(1,0,0,1,0,0);undoStack.push(cx.getImageData(0,0,cv.width,cv.height));cx.restore();}\
+function popUndo(){if(!undoStack.length)return;typing=false;typeTxt="";typeSnap=null;cx.save();cx.setTransform(1,0,0,1,0,0);cx.putImageData(undoStack.pop(),0,0);cx.restore();}\
+function saveSnap(){cx.save();cx.setTransform(1,0,0,1,0,0);snap=cx.getImageData(0,0,cv.width,cv.height);cx.restore();}\
+function loadSnap(){if(!snap)return;cx.save();cx.setTransform(1,0,0,1,0,0);cx.putImageData(snap,0,0);cx.restore();}\
+function captureTS(){cx.save();cx.setTransform(1,0,0,1,0,0);typeSnap=cx.getImageData(0,0,cv.width,cv.height);cx.restore();}\
+function restoreTS(){if(!typeSnap)return;cx.save();cx.setTransform(1,0,0,1,0,0);cx.putImageData(typeSnap,0,0);cx.restore();}\
+function renderTyping(){if(!typeSnap)return;restoreTS();cx.font=FONT;cx.fillStyle=col;cx.textAlign="left";cx.textBaseline="middle";cx.fillText(typeTxt+(Math.floor(Date.now()/500)%2===0?"|":""),typeX,typeY);}\
+function commitText(){restoreTS();if(typeTxt){cx.font=FONT;cx.fillStyle=col;cx.textAlign="left";cx.textBaseline="middle";cx.fillText(typeTxt,typeX,typeY);}typing=false;typeTxt="";typeSnap=null;}\
+setInterval(function(){if(typing)renderTyping();},500);\
+\
+function mk(){\
+  cv=document.createElement("canvas");cv.id="glass-cv";\
+  var d=devicePixelRatio||1;\
+  cv.width=innerWidth*d;cv.height=innerHeight*d;\
+  cv.style.cssText="position:fixed;inset:0;width:100%;height:100%;z-index:2147483640;cursor:crosshair;pointer-events:auto;";\
+  document.body.appendChild(cv);\
+  cx=cv.getContext("2d");cx.setTransform(d,0,0,d,0,0);\
+  \
+  bar=document.createElement("div");bar.id="glass-bar";\
+  bar.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2147483645;display:flex;gap:6px;align-items:center;padding:6px 12px;background:rgba(10,10,10,.92);font-family:-apple-system,system-ui,sans-serif;font-size:10px;flex-wrap:wrap;";\
+  var tools=["Draw","Text","Line","Box","Circle","Arrow","Fork","Spray","Eraser"];\
+  tools.forEach(function(t){\
+    var s=document.createElement("span");\
+    s.textContent=t;s.dataset.t=t.toLowerCase();\
+    s.style.cssText="letter-spacing:.04em;cursor:pointer;user-select:none;color:"+(t==="Draw"?"#f5f0e8":"rgba(180,180,180,.50)")+";";s.className="glass-pill";\
+    s.onmouseenter=function(){if(tool!==this.dataset.t)this.style.color="rgba(220,220,220,.90)";};\
+    s.onmouseleave=function(){if(tool!==this.dataset.t)this.style.color="rgba(180,180,180,.50)";};\
+    s.onclick=function(){if(typing)commitText();tool=this.dataset.t;cv.style.cursor=tool==="text"?"text":"crosshair";bar.querySelectorAll(".glass-pill").forEach(function(p){p.style.color=p.dataset.t===tool?"#f5f0e8":"rgba(180,180,180,.50)";});};\
+    bar.appendChild(s);\
+  });\
+  var acts=[["Undo","rgba(140,200,140,.80)",function(){popUndo();}],["Clear","rgba(200,120,120,.80)",function(){pushUndo();cx.clearRect(0,0,cv.width/1,cv.height/1);}],["Close","rgba(180,180,180,.50)",function(){toggle();}]];\
+  var sp=document.createElement("span");sp.style.cssText="margin-left:auto;display:flex;gap:12px;";\
+  acts.forEach(function(a){\
+    var s=document.createElement("span");\
+    s.textContent=a[0];s.style.cssText="letter-spacing:.06em;cursor:pointer;user-select:none;color:"+a[1]+";";s.onclick=a[2];sp.appendChild(s);\
+  });\
+  bar.appendChild(sp);\
+  document.body.appendChild(bar);\
+  \
+  cv.onmousedown=function(e){var r=cv.getBoundingClientRect();var x=e.clientX,y=e.clientY;\
+    if(tool==="text"){if(typing)commitText();pushUndo();typing=true;typeTxt="";typeX=x;typeY=y;captureTS();renderTyping();return;}\
+    dw=true;sx=x;sy=y;lx=x;ly=y;pushUndo();\
+    if(tool==="draw"||tool==="eraser"){cx.beginPath();cx.moveTo(x,y);cx.strokeStyle=tool==="eraser"?"rgba(0,0,0,1)":col;cx.lineWidth=tool==="eraser"?LW*6:LW;cx.lineCap="round";cx.lineJoin="round";cx.globalCompositeOperation=tool==="eraser"?"destination-out":"source-over";if(tool==="draw"){cx.shadowColor=col;cx.shadowBlur=LW;}}\
+    else{saveSnap();}\
+  };\
+  cv.onmousemove=function(e){if(!dw)return;var x=e.clientX,y=e.clientY;\
+    if(tool==="draw"||tool==="eraser"){cx.quadraticCurveTo(lx,ly,(lx+x)/2,(ly+y)/2);cx.stroke();lx=x;ly=y;}\
+    else if(tool==="spray"){for(var i=0;i<3;i++){var a=Math.random()*6.28,d=Math.random()*24;cx.beginPath();cx.arc(x+Math.cos(a)*d,y+Math.sin(a)*d,.5+Math.random(),0,6.28);cx.fillStyle=col;cx.globalAlpha=.2+Math.random()*.4;cx.fill();}cx.globalAlpha=1;}\
+    else{loadSnap();cx.strokeStyle=col;cx.lineWidth=LW;cx.lineCap="round";\
+      if(tool==="line"){cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(x,y);cx.stroke();}\
+      else if(tool==="box"){cx.strokeRect(sx,sy,x-sx,y-sy);}\
+      else if(tool==="circle"){var rx=Math.abs(x-sx)/2,ry=Math.abs(y-sy)/2;cx.beginPath();cx.ellipse(sx+(x-sx)/2,sy+(y-sy)/2,rx,ry,0,0,6.28);cx.stroke();}\
+      else if(tool==="arrow"){cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(x,y);cx.stroke();var a=Math.atan2(y-sy,x-sx),h=14;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x-h*Math.cos(a-.4),y-h*Math.sin(a-.4));cx.moveTo(x,y);cx.lineTo(x-h*Math.cos(a+.4),y-h*Math.sin(a+.4));cx.stroke();}\
+      else if(tool==="fork"){var mx=(sx+x)/2,my=(sy+y)/2;var a=Math.atan2(y-sy,x-sx);var l=Math.sqrt((x-sx)*(x-sx)+(y-sy)*(y-sy))/2;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(mx,my);cx.stroke();cx.beginPath();cx.moveTo(mx,my);cx.lineTo(mx+Math.cos(a-.5)*l,my+Math.sin(a-.5)*l);cx.stroke();cx.beginPath();cx.moveTo(mx,my);cx.lineTo(mx+Math.cos(a+.5)*l,my+Math.sin(a+.5)*l);cx.stroke();}\
+    }\
+  };\
+  cv.onmouseup=function(e){if(!dw)return;var x=e.clientX,y=e.clientY;\
+    if(snap&&tool!=="draw"&&tool!=="eraser"&&tool!=="spray"){\
+      loadSnap();cx.strokeStyle=col;cx.lineWidth=LW;cx.lineCap="round";\
+      if(tool==="line"){cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(x,y);cx.stroke();}\
+      else if(tool==="box"){cx.strokeRect(sx,sy,x-sx,y-sy);}\
+      else if(tool==="circle"){var rx=Math.abs(x-sx)/2,ry=Math.abs(y-sy)/2;cx.beginPath();cx.ellipse(sx+(x-sx)/2,sy+(y-sy)/2,rx,ry,0,0,6.28);cx.stroke();}\
+      else if(tool==="arrow"){cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(x,y);cx.stroke();var a=Math.atan2(y-sy,x-sx),h=14;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x-h*Math.cos(a-.4),y-h*Math.sin(a-.4));cx.moveTo(x,y);cx.lineTo(x-h*Math.cos(a+.4),y-h*Math.sin(a+.4));cx.stroke();}\
+      else if(tool==="fork"){var mx=(sx+x)/2,my=(sy+y)/2;var a=Math.atan2(y-sy,x-sx);var l=Math.sqrt((x-sx)*(x-sx)+(y-sy)*(y-sy))/2;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(mx,my);cx.stroke();cx.beginPath();cx.moveTo(mx,my);cx.lineTo(mx+Math.cos(a-.5)*l,my+Math.sin(a-.5)*l);cx.stroke();cx.beginPath();cx.moveTo(mx,my);cx.lineTo(mx+Math.cos(a+.5)*l,my+Math.sin(a+.5)*l);cx.stroke();}\
+    }\
+    dw=false;cx.shadowBlur=0;cx.globalCompositeOperation="source-over";snap=null;\
+  };\
+  cv.onmouseleave=function(){if(dw&&snap){loadSnap();snap=null;}dw=false;cx.shadowBlur=0;cx.globalCompositeOperation="source-over";};\
+  addEventListener("resize",function(){if(!cv)return;var d=devicePixelRatio||1;cv.width=innerWidth*d;cv.height=innerHeight*d;cx.setTransform(d,0,0,d,0,0);});\
+}\
+\
+function toggle(){\
+  if(!on){if(!cv)mk();cv.style.display="block";cv.style.pointerEvents="auto";bar.style.display="flex";on=true;}\
+  else{if(typing)commitText();on=false;cv.style.display="none";cv.style.pointerEvents="none";bar.style.display="none";}\
+}\
+\
+addEventListener("keydown",function(e){\
+  if((e.key==="g"||e.key==="G")&&!typing){toggle();return;}\
+  if(!on)return;\
+  if((e.metaKey||e.ctrlKey)&&e.key==="z"){e.preventDefault();popUndo();return;}\
+  if(!typing)return;\
+  if(e.key==="Enter"||e.key==="Escape"){commitText();return;}\
+  if(e.key==="Backspace"){e.preventDefault();typeTxt=typeTxt.slice(0,-1);renderTyping();return;}\
+  if(e.key.length===1&&!e.metaKey&&!e.ctrlKey){typeTxt+=e.key;renderTyping();}\
+});\
+})();';
 
 var GLASS_FULL = GLASS_OPEN + GLASS_CODE + GLASS_CLOSE;
 
@@ -157,8 +223,8 @@ function addGlass(file){
       return;
     }
     var injected;
-    if(html.indexOf('</body>') !== -1){
-      injected = html.replace('</body>', GLASS_FULL + '</body>');
+    if(html.indexOf('\x3C/body>') !== -1){
+      injected = html.replace('\x3C/body>', GLASS_FULL + '\x3C/body>');
     } else {
       injected = html + GLASS_FULL;
     }
@@ -167,7 +233,7 @@ function addGlass(file){
     a.download = file.name.replace('.html', '-glass.html');
     a.href = URL.createObjectURL(blob);
     a.click();
-    flash('GLass added — press G to draw, Esc to clear, double-Esc to close');
+    flash('GLass added — press G to toggle toolbar');
   };
   reader.readAsText(file);
 }
@@ -181,7 +247,7 @@ function removeGlass(file){
       flash('no GLass found in this file');
       return;
     }
-    var cleaned = html.replace(/\n?<!-- GLass by Gera[^]*?<!-- \/GLass -->\n?/g, '');
+    var cleaned = html.replace(/\n?\x3C!-- GLass by Gera[^]*?\x3C!-- \/GLass -->\n?/g, '');
     var blob = new Blob([cleaned], {type: 'text/html'});
     var a = document.createElement('a');
     a.download = file.name.replace('-glass.html', '.html').replace('.html', '-clean.html');
